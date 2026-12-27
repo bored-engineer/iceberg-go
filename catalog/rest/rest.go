@@ -149,7 +149,7 @@ const (
 
 func init() {
 	reg := catalog.RegistrarFunc(func(ctx context.Context, name string, p iceberg.Properties) (catalog.Catalog, error) {
-		return newCatalogFromProps(ctx, name, p.Get("uri", ""), p)
+		return NewCatalogFromProperties(ctx, name, p)
 	})
 
 	catalog.MustRegister(string(catalog.REST), reg)
@@ -980,9 +980,25 @@ type Catalog struct {
 	scanPlanningMismatchWarned atomic.Bool
 }
 
-func newCatalogFromProps(ctx context.Context, name string, uri string, p iceberg.Properties) (*Catalog, error) {
+// NewCatalogFromProperties creates a REST catalog from the same properties as
+// catalog.Load, with "uri" as its endpoint. The options are applied after the
+// properties and take precedence over them. Unlike catalog.Load, it does not
+// read the configuration file.
+func NewCatalogFromProperties(ctx context.Context, name string, props iceberg.Properties, opts ...Option) (*Catalog, error) {
+	return newCatalogFromProps(ctx, name, props.Get("uri", ""), props, opts...)
+}
+
+func newCatalogFromProps(ctx context.Context, name string, uri string, p iceberg.Properties, opts ...Option) (*Catalog, error) {
 	var ops options
 	if err := fromProps(p, &ops); err != nil {
+		return nil, err
+	}
+
+	for _, opt := range opts {
+		opt(&ops)
+	}
+
+	if err := ops.validate(); err != nil {
 		return nil, err
 	}
 
@@ -994,14 +1010,22 @@ func newCatalogFromProps(ctx context.Context, name string, uri string, p iceberg
 	return r, nil
 }
 
+func (o *options) validate() error {
+	if o.tlsConfig != nil && o.transport != nil {
+		return errors.New("invalid catalog config with non-nil tlsConfig and transport: tlsConfig will be ignored, it should be added to the provided transport instead")
+	}
+
+	return nil
+}
+
 func NewCatalog(ctx context.Context, name, uri string, opts ...Option) (*Catalog, error) {
 	ops := &options{}
 	for _, o := range opts {
 		o(ops)
 	}
 
-	if ops.tlsConfig != nil && ops.transport != nil {
-		return nil, errors.New("invalid catalog config with non-nil tlsConfig and transport: tlsConfig will be ignored, it should be added to the provided transport instead")
+	if err := ops.validate(); err != nil {
+		return nil, err
 	}
 
 	r := &Catalog{name: name}
