@@ -359,6 +359,8 @@ Authentication resolution (`io/gocloud/gcs/gcs.go`):
 3. A token source from `gcs.WithTokenSource`, if the context carries one.
 4. The GCP default credentials chain (`gcp.DefaultCredentials`) - falls back to anonymous if no creds are found.
 
+To send storage requests through your own `http.RoundTripper`, load the FileIO or table with a context from `gcs.WithTransport`.
+
 Tuning properties:
 
 | Key (constant) | Purpose |
